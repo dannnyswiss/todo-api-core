@@ -1,134 +1,97 @@
-﻿const uri = "api/todo";
-let todos = null;
-function getCount(data) {
-    const el = $("#counter");
-    let name = "to-do";
-    if (data) {
-        if (data > 1) {
-            name = "to-dos";
-        }
-        el.text(data + " " + name);
-    } else {
-        el.text("No " + name);
+const uri = "api/todo";
+let todos = [];
+
+const byId = id => document.getElementById(id);
+
+async function send(url, method, body) {
+    const response = await fetch(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined
+    });
+    if (!response.ok) {
+        alert("Something went wrong!");
+    }
+    return response.ok;
+}
+
+function showCount(count) {
+    byId("counter").textContent =
+        count === 0 ? "No to-do" : `${count} ${count === 1 ? "to-do" : "to-dos"}`;
+}
+
+function cell(child) {
+    const td = document.createElement("td");
+    td.append(child);
+    return td;
+}
+
+function button(label, onClick) {
+    const element = document.createElement("button");
+    element.textContent = label;
+    element.addEventListener("click", onClick);
+    return element;
+}
+
+async function getData() {
+    const response = await fetch(uri, { cache: "no-store" });
+    todos = await response.json();
+    showCount(todos.length);
+
+    byId("todos").replaceChildren(...todos.map(item => {
+        const done = document.createElement("input");
+        done.type = "checkbox";
+        done.disabled = true;
+        done.checked = item.isComplete;
+
+        const row = document.createElement("tr");
+        // Names are added as text, never as HTML.
+        row.append(
+            cell(done),
+            cell(item.name),
+            cell(button("Edit", () => editItem(item.id))),
+            cell(button("Delete", () => deleteItem(item.id))));
+        return row;
+    }));
+}
+
+async function addItem() {
+    const added = await send(uri, "POST", { name: byId("add-name").value, isComplete: false });
+    if (added) {
+        byId("add-name").value = "";
+        await getData();
     }
 }
 
-$(document).ready(function () {
-    getData();
-});
-
-function getData() {
-    $.ajax({
-        type: "GET",
-        url: uri,
-        cache: false,
-        success: function (data) {
-            const tBody = $("#todos");
-
-            $(tBody).empty();
-
-            getCount(data.length);
-
-            $.each(data, function (key, item) {
-                const tr = $("<tr></tr>")
-                    .append(
-                        $("<td></td>").append(
-                            $("<input/>", {
-                                type: "checkbox",
-                                disabled: true,
-                                checked: item.isComplete
-                            })
-                        )
-                    )
-                    .append($("<td></td>").text(item.name))
-                    .append(
-                        $("<td></td>").append(
-                            $("<button>Edit</button>").on("click", function () {
-                                editItem(item.id);
-                            })
-                        )
-                    )
-                    .append(
-                        $("<td></td>").append(
-                            $("<button>Delete</button>").on("click", function () {
-                                deleteItem(item.id);
-                            })
-                        )
-                    );
-
-                tr.appendTo(tBody);
-            });
-
-            todos = data;
-        }
-    });
-}
-
-function addItem() {
-    const item = {
-        name: $("#add-name").val(),
-        isComplete: false
-    };
-
-    $.ajax({
-        type: "POST",
-        accepts: "application/json",
-        url: uri,
-        contentType: "application/json",
-        data: JSON.stringify(item),
-        error: function (jqXHR, textStatus, errorThrown) {
-            alert("Something went wrong!");
-        },
-        success: function (result) {
-            getData();
-            $("#add-name").val("");
-        }
-    });
-}
-
-function deleteItem(id) {
-    $.ajax({
-        url: uri + "/" + id,
-        type: "DELETE",
-        success: function (result) {
-            getData();
-        }
-    });
+async function deleteItem(id) {
+    await send(`${uri}/${id}`, "DELETE");
+    await getData();
 }
 
 function editItem(id) {
-    $.each(todos, function (key, item) {
-        if (item.id === id) {
-            $("#edit-name").val(item.name);
-            $("#edit-id").val(item.id);
-            $("#edit-isComplete")[0].checked = item.isComplete;
-        }
-    });
-    $("#spoiler").css({ display: "block" });
+    const item = todos.find(t => t.id === id);
+    byId("edit-id").value = item.id;
+    byId("edit-name").value = item.name;
+    byId("edit-isComplete").checked = item.isComplete;
+    byId("spoiler").style.display = "block";
 }
-
-$(".my-form").on("submit", function () {
-    const item = {
-        name: $("#edit-name").val(),
-        isComplete: $("#edit-isComplete").is(":checked"),
-        id: $("#edit-id").val()
-    };
-
-    $.ajax({
-        url: uri + "/" + $("#edit-id").val(),
-        type: "PUT",
-        accepts: "application/json",
-        contentType: "application/json",
-        data: JSON.stringify(item),
-        success: function (result) {
-            getData();
-        }
-    });
-
-    closeInput();
-    return false;
-});
 
 function closeInput() {
-    $("#spoiler").css({ display: "none" });
+    byId("spoiler").style.display = "none";
 }
+
+document.querySelector(".my-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const id = Number(byId("edit-id").value);
+    const saved = await send(`${uri}/${id}`, "PUT", {
+        id,
+        name: byId("edit-name").value,
+        isComplete: byId("edit-isComplete").checked
+    });
+    if (saved) {
+        closeInput();
+        await getData();
+    }
+});
+
+getData();

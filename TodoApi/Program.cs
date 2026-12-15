@@ -1,24 +1,32 @@
-﻿using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
+using TodoApi.Models;
 
-namespace TodoApi
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<TodoContext>(options => options.UseInMemoryDatabase("TodoList"));
+builder.Services.AddControllers();
+
+var app = builder.Build();
+
+// Add the sample item once, at startup, so that the list can be emptied afterwards.
+using (var scope = app.Services.CreateScope())
 {
-    public class Program
+    var context = scope.ServiceProvider.GetRequiredService<TodoContext>();
+    if (!context.TodoItems.Any())
     {
-        public static void Main(string[] args)
-        {
-            CreateWebHostBuilder(args).Build().Run();
-        }
-
-        public static IWebHostBuilder CreateWebHostBuilder(string[] args) =>
-            WebHost.CreateDefaultBuilder(args)
-                .UseStartup<Startup>();
+        context.TodoItems.Add(new TodoItem { Name = "Item1" });
+        context.SaveChanges();
     }
 }
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.MapControllers();
+
+app.Run();
